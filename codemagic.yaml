@@ -53,7 +53,7 @@ workflows:
     instance_type: mac_mini_m2
     max_build_duration: 80
     integrations:
-      app_store_connect: CAT_TUONG_ASC
+      app_store_connect: ABC_TRIPS_ASC
     environment:
       groups:
         - ct_ios
