@@ -84,7 +84,27 @@ workflows:
               end"""
           p.write_text(s.replace(anchor, anchor + block))
           PYTHON
+          python3 - <<'PYTHON'
+          import plistlib
+          from pathlib import Path
+          p = Path('ios/Flutter/AppFrameworkInfo.plist')
+          info = plistlib.loads(p.read_bytes())
+          info['MinimumOSVersion'] = '15.0'
+          p.write_bytes(plistlib.dumps(info, sort_keys=False))
+          PYTHON
           bash tools/build_ci.sh ios store
+          python3 - <<'PYTHON'
+          import plistlib, zipfile
+          from pathlib import Path
+          ipa, = Path('build/ios/ipa').glob('*.ipa')
+          with zipfile.ZipFile(ipa) as z:
+              for part in ('Runner.app', 'Runner.app/Frameworks/App.framework'):
+                  info = plistlib.loads(z.read('Payload/' + part + '/Info.plist'))
+                  version = info.get('MinimumOSVersion')
+                  print(part, 'MinimumOSVersion =', version)
+                  if version not in ('15.0', '15.0.0'):
+                      raise SystemExit('Kiểm tra iOS tối thiểu của ' + part)
+          PYTHON
     artifacts:
       - build/ios/ipa/*.ipa
       - build/ios/archive/*.xcarchive/dSYMs/*.dSYM
