@@ -1,0 +1,95 @@
+workflows:
+  ct-check:
+    name: "01 · Kiểm tra Cát Tường Mart · không ký"
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      flutter: 3.38.9
+      xcode: latest
+      cocoapods: default
+      java: 17
+    scripts:
+      - &source
+        name: Mở mã nguồn
+        script: |
+          set -eu
+          if [ -f CatTuongMart-source.zip ]; then
+            unzip -oq CatTuongMart-source.zip -x codemagic.yaml
+          fi
+          test -f pubspec.yaml
+          python3 tools/check_project.py
+      - name: Kiểm tra Flutter và cấu hình
+        script: |
+          set -eu
+          python3 tools/test_config.py
+          flutter pub get --enforce-lockfile
+          flutter analyze --no-pub
+          flutter test --no-pub
+      - name: Kiểm tra biên dịch hai nền tảng
+        script: |
+          set -eu
+          chmod +x android/gradlew
+          flutter build apk --debug --no-pub
+          flutter build ios --release --no-codesign --no-pub
+  ct-apk:
+    name: "02 · APK thử riêng · không đưa lên Play"
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment: &android
+      groups:
+        - ct_android
+      android_signing:
+        - ct_upload
+      flutter: 3.38.9
+      java: 17
+    scripts:
+      - *source
+      - name: Kiểm tra và dựng APK
+        script: bash tools/build_ci.sh android apk
+    artifacts:
+      - build/app/outputs/flutter-apk/app-release.apk
+  ct-ios:
+    name: "03 · Cát Tường Mart 1.1.0 · App Store Connect"
+    instance_type: mac_mini_m2
+    max_build_duration: 80
+    integrations:
+      app_store_connect: CAT_TUONG_ASC
+    environment:
+      groups:
+        - ct_ios
+      ios_signing:
+        distribution_type: app_store
+        bundle_identifier: com.sieuthicattuong.app
+      vars:
+        APP_STORE_APPLE_ID: "6775370545"
+      flutter: 3.38.9
+      xcode: latest
+      cocoapods: default
+    scripts:
+      - *source
+      - name: Ký IPA, kiểm tra APNs và xuất tệp xác minh cho website
+        script: bash tools/build_ci.sh ios store
+    artifacts:
+      - build/ios/ipa/*.ipa
+      - build/ios/archive/*.xcarchive/dSYMs/*.dSYM
+      - build/links/apple-app-site-association
+      - /tmp/xcodebuild_logs/*.log
+    publishing:
+      app_store_connect:
+        auth: integration
+        submit_to_testflight: false
+        submit_to_app_store: false
+  ct-play:
+    name: "04 · Cát Tường Mart 1.1.0 · Google Play AAB"
+    instance_type: mac_mini_m2
+    max_build_duration: 65
+    environment: *android
+    scripts:
+      - *source
+      - name: Ký và kiểm tra AAB cập nhật
+        script: bash tools/build_ci.sh android store
+    artifacts:
+      - build/app/outputs/bundle/release/*.aab
+      - build/app/outputs/mapping/release/mapping.txt
+      - build/links/assetlinks.json
+
